@@ -1,0 +1,86 @@
+name: Publish MotorIndex
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/static.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: motorindex-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/configure-pages@v5
+      - name: Fetch and verify the public MotorIndex release
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, re, time
+          from pathlib import Path
+          from concurrent.futures import ThreadPoolExecutor
+          from urllib.request import urlopen
+          from urllib.error import HTTPError, URLError
+          origin = 'https://motorindex-autokatalog.mobilekingfisher16.chatgpt.site/'
+          root = Path('site')
+          root.mkdir()
+          def fetch(asset, query=''):
+              for attempt in range(4):
+                  try:
+                      with urlopen(origin + asset + query, timeout=30) as resp:
+                          if not resp.geturl().startswith(origin):
+                              raise ValueError('Unexpected asset origin')
+                          content = resp.read(12_000_001)
+                          if not content or len(content) > 12_000_000:
+                              raise ValueError('Unexpected asset length')
+                          if asset.endswith('.webp') and not (content[:4] == b'RIFF' and content[8:12] == b'WEBP'):
+                              raise ValueError('Missing WebP: ' + asset)
+                          path = root / (asset or 'index.html')
+                          path.parent.mkdir(parents=True, exist_ok=True)
+                          path.write_bytes(content)
+                          return content
+                  except HTTPError as exc:
+                      if exc.code not in {429, 500, 502, 503, 504} or attempt == 3:
+                          raise
+                      retry = exc.headers.get('Retry-After', '')
+                      time.sleep(max(2 ** attempt, min(int(retry), 60) if retry.isdigit() else 0))
+                  except (URLError, TimeoutError):
+                      if attempt == 3:
+                          raise
+                      time.sleep(2 ** attempt)
+          index = fetch('').decode('utf-8')
+          assert '<title>MotorIndex' in index and 'market-more.js?v=1' in index
+          index = re.sub(r'<script>(?:(?!</script>).)*window\.__CF\$cv\$?params(?:(?!</script>).)*</script>', '', index, flags=re.S)
+          assert hashlib.sha256(index.encode()).hexdigest() == 'ad5f5cb735c84a2232030afe5343144c1a3e0497ed63bf9e15d7d345e64caa21'
+          (root / 'index.html').write_text(index, encoding='utf-8')
+          assets = {'app.js':'?v=13','data.js':'?v=20','favicon.svg':'','market-more.js':'?v=1','market.js':'?v=1','motorsport.css':'?v=13','showroom.js':'?v=9','style.css':'?v=8','w201.svg':''}
+          data = fetch('data.js', assets.pop('data.js')).decode('utf-8')
+          assert hashlib.sha256(data.encode()).hexdigest() == '486ba9cdbc12800bffe9203f72d43812ef01555f43563090585cd271610e7909'
+          assert data.startswith('globalThis.CARS = ')
+          cars = json.loads(data.split('=', 1)[1].strip().rstrip(';'))
+          photos = {car['photo']['local'] for car in cars}
+          assert len(cars) == len(photos) == 2000
+          assert all(re.fullmatch(r'photos/[a-zA-Z0-9._-]+[.]webp', name) for name in photos)
+          jobs = [(name, '') for name in sorted(photos)] + list(assets.items())
+          jobs += [(f'showroom/{model}-{size}.webp', '') for model in ('f40','e30','r34','gt3') for size in (480,1440)]
+          with ThreadPoolExecutor(max_workers=8) as pool:
+              for _ in pool.map(lambda job: fetch(*job), jobs):
+                  pass
+          assert sum(1 for p in root.rglob('*') if p.is_file()) == 2018
+          (root / '.nojekyll').touch()
+          print('Verified: 2,000 cars and photos, 2,018 published files before .nojekyll.')
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Deploy public catalog
+        id: deployment
+        uses: actions/deploy-pages@v4
