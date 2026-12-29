@@ -59,12 +59,14 @@ jobs:
           index = fetch('').decode('utf-8')
           assert '<title>MotorIndex' in index and 'globalThis.CARS = ' in index
           index = re.sub(r'<script>(?:(?!</script>).)*window\.__CF\$cv\$?params(?:(?!</script>).)*</script>', '', index, flags=re.S)
-          assert hashlib.sha256(index.encode()).hexdigest() == 'cc3a970eb893b3ecf7b3901c5993e2df6ec8316b9695f46d6841be9b5269a4a0'
+          assert hashlib.sha256(index.encode()).hexdigest() == '74f38796081910891f975e858de97cd84268da0ca3fa380aeda3091164ba99cf'
           catalog, _ = json.JSONDecoder().raw_decode(index.split('globalThis.CARS = ', 1)[1])
-          assert len(catalog) == len({car['id'] for car in catalog}) == 2469
+          assert len(catalog) == len({car['id'] for car in catalog}) == 2479
           civic = [car for car in catalog if car['brand'] == 'Honda' and 'civic' in car['model'].lower()]
-          assert len(civic) == 477 and '2.303 von 2.469' in index
-          assert sum(1 for car in catalog if car.get('photo')) == 2000
+          assert len(civic) == 477 and '2.313 von 2.479' in index
+          assert sum(1 for car in catalog if car.get('photo')) == 2479
+          assert sum(1 for car in catalog if car['brand'] == 'Honda' and 'EJ9' in car['model']) == 12
+          assert sum(1 for car in catalog if car['brand'] == 'BMW' and car['model'] == '318i' and 'E46' in car['gen']) == 10
           (root / 'index.html').write_text(index, encoding='utf-8')
           assets = {'app.js':'?v=13','data.js':'?v=20','favicon.svg':'','market-more.js':'?v=1','market.js':'?v=1','motorsport.css':'?v=13','showroom.js':'?v=9','style.css':'?v=8','w201.svg':''}
           data = fetch('data.js', assets.pop('data.js')).decode('utf-8')
@@ -74,14 +76,17 @@ jobs:
           photos = {car['photo']['local'] for car in cars}
           assert len(cars) == len(photos) == 2000
           assert all(re.fullmatch(r'photos/[a-zA-Z0-9._-]+[.]webp', name) for name in photos)
-          jobs = [(name, '') for name in sorted(photos)] + list(assets.items())
+          extra_photos = {car['photo']['local'] for car in catalog if car.get('photo') and car['photo']['local'].startswith('photos/civic-')}
+          assert len(extra_photos) == 17 and not photos.intersection(extra_photos)
+          assert all(re.fullmatch(r'photos/civic-[a-f0-9]{14}[.]webp', name) for name in extra_photos)
+          jobs = [(name, '') for name in sorted(photos | extra_photos)] + list(assets.items())
           jobs += [(f'showroom/{model}-{size}.webp', '') for model in ('f40','e30','r34','gt3') for size in (480,1440)]
           with ThreadPoolExecutor(max_workers=8) as pool:
               for _ in pool.map(lambda job: fetch(*job), jobs):
                   pass
-          assert sum(1 for p in root.rglob('*') if p.is_file()) == 2018
+          assert sum(1 for p in root.rglob('*') if p.is_file()) == 2035
           (root / '.nojekyll').touch()
-          print('Verified: 2,469 variants, 477 Honda Civic variants, 2,000 existing photos.')
+          print('Verified: 2,479 variants, 477 Civic variants, 12 EJ9, 10 BMW 318i E46, 2,017 local photos.')
           PY
       - uses: actions/upload-pages-artifact@v3
         with:
