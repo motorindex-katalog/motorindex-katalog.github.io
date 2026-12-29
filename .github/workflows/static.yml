@@ -57,9 +57,14 @@ jobs:
                           raise
                       time.sleep(2 ** attempt)
           index = fetch('').decode('utf-8')
-          assert '<title>MotorIndex' in index and 'market-more.js?v=1' in index
+          assert '<title>MotorIndex' in index and 'globalThis.CARS = ' in index
           index = re.sub(r'<script>(?:(?!</script>).)*window\.__CF\$cv\$?params(?:(?!</script>).)*</script>', '', index, flags=re.S)
-          assert hashlib.sha256(index.encode()).hexdigest() == 'ad5f5cb735c84a2232030afe5343144c1a3e0497ed63bf9e15d7d345e64caa21'
+          assert hashlib.sha256(index.encode()).hexdigest() == 'cc3a970eb893b3ecf7b3901c5993e2df6ec8316b9695f46d6841be9b5269a4a0'
+          catalog, _ = json.JSONDecoder().raw_decode(index.split('globalThis.CARS = ', 1)[1])
+          assert len(catalog) == len({car['id'] for car in catalog}) == 2469
+          civic = [car for car in catalog if car['brand'] == 'Honda' and 'civic' in car['model'].lower()]
+          assert len(civic) == 477 and '2.303 von 2.469' in index
+          assert sum(1 for car in catalog if car.get('photo')) == 2000
           (root / 'index.html').write_text(index, encoding='utf-8')
           assets = {'app.js':'?v=13','data.js':'?v=20','favicon.svg':'','market-more.js':'?v=1','market.js':'?v=1','motorsport.css':'?v=13','showroom.js':'?v=9','style.css':'?v=8','w201.svg':''}
           data = fetch('data.js', assets.pop('data.js')).decode('utf-8')
@@ -76,7 +81,7 @@ jobs:
                   pass
           assert sum(1 for p in root.rglob('*') if p.is_file()) == 2018
           (root / '.nojekyll').touch()
-          print('Verified: 2,000 cars and photos, 2,018 published files before .nojekyll.')
+          print('Verified: 2,469 variants, 477 Honda Civic variants, 2,000 existing photos.')
           PY
       - uses: actions/upload-pages-artifact@v3
         with:
