@@ -59,14 +59,15 @@ jobs:
           index = fetch('').decode('utf-8')
           assert '<title>MotorIndex' in index and 'globalThis.CARS = ' in index
           index = re.sub(r'<script>(?:(?!</script>).)*window\.__CF\$cv\$?params(?:(?!</script>).)*</script>', '', index, flags=re.S)
-          assert hashlib.sha256(index.encode()).hexdigest() == '89644bf5d9a424772757767077a4b2b8ac41c6dfb38ad0c08dbc4d2754457c66'
+          assert hashlib.sha256(index.encode()).hexdigest() == 'f5f9c715876580b0c831b6eb83dc188431681869a2699143845d74a3f19c6add'
           catalog, _ = json.JSONDecoder().raw_decode(index.split('globalThis.CARS = ', 1)[1])
-          assert len(catalog) == len({car['id'] for car in catalog}) == 2479
+          assert len(catalog) == len({car['id'] for car in catalog}) == 2480
           civic = [car for car in catalog if car['brand'] == 'Honda' and 'civic' in car['model'].lower()]
-          assert len(civic) == 477 and '2.313 von 2.479' in index
-          assert sum(1 for car in catalog if car.get('photo')) == 2479
+          assert len(civic) == 477 and '2.314 von 2.480' in index
+          assert sum(1 for car in catalog if car.get('photo')) == 2480
           assert sum(1 for car in catalog if car['brand'] == 'Honda' and 'EJ9' in car['model']) == 12
           assert sum(1 for car in catalog if car['brand'] == 'BMW' and car['model'] == '318i' and 'E46' in car['gen']) == 10
+          assert sum(1 for car in catalog if car['id'] == 'opel-lotus-omega' and car['photo']['local'] == 'photos/lotus-omega.jpg') == 1
           (root / 'index.html').write_text(index, encoding='utf-8')
           assets = {'app.js':'?v=13','data.js':'?v=20','favicon.svg':'','market-more.js':'?v=1','market.js':'?v=1','motorsport.css':'?v=13','showroom.js':'?v=9','style.css':'?v=8','w201.svg':''}
           data = fetch('data.js', assets.pop('data.js')).decode('utf-8')
@@ -84,9 +85,11 @@ jobs:
           with ThreadPoolExecutor(max_workers=8) as pool:
               for _ in pool.map(lambda job: fetch(*job), jobs):
                   pass
-          assert sum(1 for p in root.rglob('*') if p.is_file()) == 2035
+          lotus_photo = fetch('photos/lotus-omega.jpg')
+          assert lotus_photo[:3] == b'\xff\xd8\xff' and hashlib.sha256(lotus_photo).hexdigest() == '57df9613c7fea12979bf7197e94c253c93b75f62b03cbf8e48b1ab9e821a8d3f'
+          assert sum(1 for p in root.rglob('*') if p.is_file()) == 2036
           (root / '.nojekyll').touch()
-          print('Verified: 2,479 variants, 477 Civic variants, 12 EJ9, 10 BMW 318i E46, 2,017 local photos.')
+          print('Verified: 2,480 variants, 477 Civic variants, 12 EJ9, 10 BMW 318i E46, 2,018 local photos.')
           PY
       - uses: actions/upload-pages-artifact@v3
         with:
