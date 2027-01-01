@@ -59,7 +59,7 @@ jobs:
           index = fetch('').decode('utf-8')
           assert '<title>MotorIndex' in index and 'globalThis.CARS = ' in index
           index = re.sub(r'<script>(?:(?!</script>).)*window\.__CF\$cv\$?params(?:(?!</script>).)*</script>', '', index, flags=re.S)
-          assert hashlib.sha256(index.encode()).hexdigest() == '593060a6b019474762024c797b3aa043e3f701ccce158c5ce0d43325b3e3b744'
+          assert hashlib.sha256(index.encode()).hexdigest() == '73aa8139c25d7378fc787cd00d1e1437052126484c0259e2adc837d19373db98'
           catalog, _ = json.JSONDecoder().raw_decode(index.split('globalThis.CARS = ', 1)[1])
           assert len(catalog) == len({car['id'] for car in catalog}) == 2480
           civic = [car for car in catalog if car['brand'] == 'Honda' and 'civic' in car['model'].lower()]
